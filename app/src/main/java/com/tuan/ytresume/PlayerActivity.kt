@@ -3,7 +3,11 @@ package com.tuan.ytresume
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Bitmap
+import android.content.pm.ActivityInfo
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.webkit.*
 import android.widget.Toast
 import java.io.ByteArrayInputStream
@@ -11,6 +15,9 @@ import java.io.ByteArrayInputStream
 class PlayerActivity : Activity() {
     private lateinit var web: WebView
     private var savedToast = false
+    private lateinit var root: FrameLayout
+    private var customView: View? = null
+    private var customCallback: WebChromeClient.CustomViewCallback? = null
 
     // Chặn request quảng cáo / theo dõi quảng cáo
     private val blocked = listOf(
@@ -34,7 +41,10 @@ class PlayerActivity : Activity() {
         val id = intent.getStringExtra("id") ?: run { finish(); return }
 
         web = WebView(this)
-        setContentView(web)
+        root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -86,6 +96,22 @@ class PlayerActivity : Activity() {
             }
         }
 
+        // Cho phép nút toàn màn hình của YouTube
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                if (customView != null) { callback.onCustomViewHidden(); return }
+                customView = view
+                customCallback = callback
+                web.visibility = View.GONE
+                root.addView(view, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                hideSystemBars()
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
+
+            override fun onHideCustomView() = exitFullscreen()
+        }
+
         // Cách 1: nhờ chính YouTube bắt đầu tại mốc đã lưu (tham số t=)
         val start = Store.startPos(this, id).toInt()
         val url = if (start > 5) "https://m.youtube.com/watch?v=$id&t=${start}s"
@@ -108,8 +134,31 @@ class PlayerActivity : Activity() {
         web.onResume()
     }
 
+    @Suppress("DEPRECATION")
+    private fun hideSystemBars() {
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun exitFullscreen() {
+        val v = customView ?: return
+        root.removeView(v)
+        customView = null
+        customCallback?.onCustomViewHidden()
+        customCallback = null
+        web.visibility = View.VISIBLE
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+
     // Thoát hẳn về danh sách (không lùi trong lịch sử WebView) để luôn lưu tiến độ
     override fun onBackPressed() {
+        if (customView != null) { exitFullscreen(); return }
         saveNow()
         super.onBackPressed()
     }
