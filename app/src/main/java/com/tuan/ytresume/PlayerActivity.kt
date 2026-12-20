@@ -3,6 +3,7 @@ package com.tuan.ytresume
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Bitmap
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.View
@@ -117,6 +118,7 @@ class PlayerActivity : Activity() {
         val url = if (start > 5) "https://m.youtube.com/watch?v=$id&t=${start}s"
                   else "https://m.youtube.com/watch?v=$id"
         web.loadUrl(url)
+        startForegroundService(Intent(this, PlaybackService::class.java))
     }
 
     private fun saveNow() {
@@ -125,7 +127,7 @@ class PlayerActivity : Activity() {
 
     override fun onPause() {
         saveNow()
-        web.onPause()
+        // Không gọi web.onPause() để video vẫn phát khi thu nhỏ / tắt màn hình
         super.onPause()
     }
 
@@ -164,6 +166,7 @@ class PlayerActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopService(Intent(this, PlaybackService::class.java))
         web.destroy()
         super.onDestroy()
     }
@@ -172,6 +175,18 @@ class PlayerActivity : Activity() {
         private val SCRIPT = """
 (function(){
   if (window.__yr) return; window.__yr = true;
+
+  // Giả vờ trang luôn hiển thị để YouTube không tự tạm dừng khi app chạy nền
+  try {
+    Object.defineProperty(document, 'hidden', {get: function(){ return false; }, configurable: true});
+    Object.defineProperty(document, 'webkitHidden', {get: function(){ return false; }, configurable: true});
+    Object.defineProperty(document, 'visibilityState', {get: function(){ return 'visible'; }, configurable: true});
+    Object.defineProperty(document, 'webkitVisibilityState', {get: function(){ return 'visible'; }, configurable: true});
+    ['visibilitychange', 'webkitvisibilitychange'].forEach(function(n){
+      window.addEventListener(n, function(e){ e.stopImmediatePropagation(); }, true);
+      document.addEventListener(n, function(e){ e.stopImmediatePropagation(); }, true);
+    });
+  } catch (e) {}
 
   try {
   var css = document.createElement('style');
