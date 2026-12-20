@@ -10,6 +10,7 @@ import java.io.ByteArrayInputStream
 
 class PlayerActivity : Activity() {
     private lateinit var web: WebView
+    private var savedToast = false
 
     // Chặn request quảng cáo / theo dõi quảng cáo
     private val blocked = listOf(
@@ -45,7 +46,15 @@ class PlayerActivity : Activity() {
         web.addJavascriptInterface(object {
             @JavascriptInterface
             fun save(vid: String, pos: Double, dur: Double, title: String) {
-                if (vid.isNotEmpty() && dur > 0) Store.update(this@PlayerActivity, vid, pos, dur, title)
+                if (vid.isNotEmpty() && dur > 0) {
+                    Store.update(this@PlayerActivity, vid, pos, dur, title)
+                    if (!savedToast) {
+                        savedToast = true
+                        runOnUiThread {
+                            Toast.makeText(this@PlayerActivity, "Đã lưu tiến độ", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
             }
 
             @JavascriptInterface
@@ -70,10 +79,6 @@ class PlayerActivity : Activity() {
                         emptyMap(), ByteArrayInputStream(ByteArray(0)))
                 }
                 return null
-            }
-
-            override fun onPageStarted(v: WebView, url: String, f: Bitmap?) {
-                v.evaluateJavascript(SCRIPT, null)
             }
 
             override fun onPageFinished(v: WebView, url: String) {
@@ -119,6 +124,7 @@ class PlayerActivity : Activity() {
 (function(){
   if (window.__yr) return; window.__yr = true;
 
+  try {
   var css = document.createElement('style');
   css.textContent =
     'ytm-promoted-sparkles-web-renderer, ytm-companion-slot, ytm-promoted-video-renderer,' +
@@ -126,7 +132,9 @@ class PlayerActivity : Activity() {
     '.ytp-ad-module, .video-ads, ytd-ad-slot-renderer, #player-ads,' +
     '.ytp-featured-product, ytm-brand-video-singleton-renderer' +
     '{display:none !important}';
-  document.documentElement.appendChild(css);
+  (document.head || document.documentElement).appendChild(css);
+  } catch (e) {}
+  Android.log('Đã bật chặn quảng cáo + tiếp tục xem');
 
   var curId = '', resumed = false, canSave = false, start = 0, tries = 0, mutedByUs = false, loadedAt = 0;
 
