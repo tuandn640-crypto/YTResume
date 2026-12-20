@@ -3,6 +3,7 @@ package com.tuan.ytresume
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Bitmap
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
@@ -41,7 +42,7 @@ class PlayerActivity : Activity() {
         super.onCreate(savedInstanceState)
         val id = intent.getStringExtra("id") ?: run { finish(); return }
 
-        web = WebView(this)
+        web = BgWebView(this)
         root = FrameLayout(this)
         root.addView(web, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -128,12 +129,15 @@ class PlayerActivity : Activity() {
     override fun onPause() {
         saveNow()
         // Không gọi web.onPause() để video vẫn phát khi thu nhỏ / tắt màn hình
+        web.evaluateJavascript("window.__bg=true", null)
+        web.resumeTimers()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
         web.onResume()
+        web.evaluateJavascript("window.__bg=false", null)
     }
 
     @Suppress("DEPRECATION")
@@ -186,6 +190,22 @@ class PlayerActivity : Activity() {
       window.addEventListener(n, function(e){ e.stopImmediatePropagation(); }, true);
       document.addEventListener(n, function(e){ e.stopImmediatePropagation(); }, true);
     });
+  } catch (e) {}
+
+  // Khi app ở nền (window.__bg = true): bỏ qua lệnh pause và tự phát lại nếu video bị dừng
+  try {
+    var origPause = HTMLMediaElement.prototype.pause;
+    HTMLMediaElement.prototype.pause = function(){
+      if (window.__bg && !this.ended) return;
+      return origPause.apply(this, arguments);
+    };
+    document.addEventListener('pause', function(e){
+      var m = e.target;
+      if (window.__bg && m && m.tagName === 'VIDEO' && !m.ended){
+        var pr = m.play();
+        if (pr && pr.catch) pr.catch(function(){});
+      }
+    }, true);
   } catch (e) {}
 
   try {
@@ -273,5 +293,12 @@ class PlayerActivity : Activity() {
   setInterval(function(){ if (resumed) window.__ytSaveNow(); }, 2000);
 })();
 """.trimIndent()
+    }
+}
+
+/** WebView không bị Android coi là "đã ẩn" khi app thu nhỏ / tắt màn hình, để âm thanh không bị ngắt. */
+class BgWebView(context: Context) : WebView(context) {
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(View.VISIBLE)
     }
 }
